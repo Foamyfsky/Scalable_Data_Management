@@ -1,0 +1,29 @@
+# Local Obsidian settings
+.obsidian/
+
+# Very large local datasets
+04_Data/Airbnb/Raw_CSV/*.csv
+
+# Source archives and extraction wrappers
+99_Archive/Source_Zips/
+99_Archive/Extraction_Wrappers/
+
+# Course PDFs and assessment PDFs are kept local
+01_Lecture_Slides/*.pdf
+02_Tutorials/**/*.pdf
+03_Assignments/**/*.pdf
+06_Reference_Notes/*.pdf
+07_Assessment_Review/**/*.pdf
+
+# Generated report screenshots and chart exports
+03_Assignments/Assignment2/Reports/report_page_screenshots*/
+03_Assignments/Assignment2/Reports/report_assets/*.png
+03_Assignments/Assignment2/Reports/report_assets/*.csv
+07_Assessment_Review/Final_Exam_Review/Cheat Sheet/previews/
+99_Archive/Original_Notes_And_Images/
+
+# Python/cache/editor noise
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

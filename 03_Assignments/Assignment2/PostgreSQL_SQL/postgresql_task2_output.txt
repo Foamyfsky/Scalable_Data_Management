@@ -1,0 +1,158 @@
+                     section                      
+--------------------------------------------------
+ DATA3404 Assignment 2 - Task 2 PostgreSQL output
+(1 row)
+
+               section                
+--------------------------------------
+ Final Task 2 answer on LARGE dataset
+(1 row)
+
+ rank | city_name |  nhood_name   | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+------+-----------+---------------+--------------+----------------------+------------+--------------------
+    1 | Melbourne | Melbourne     |         3688 |                20250 |       4.73 | 2025-09-11
+    2 | Sydney    | Sydney        |         2071 |                10878 |       4.73 | 2025-09-11
+    3 | Melbourne | Port Phillip  |         1011 |                 4809 |       4.81 | 2025-09-10
+    4 | Melbourne | Yarra         |          800 |                 3959 |       4.83 | 2025-09-09
+    5 | Sydney    | Waverley      |          654 |                 2668 |       4.80 | 2025-09-11
+    6 | Melbourne | Yarra Ranges  |          542 |                 3228 |       4.88 | 2025-09-07
+    7 | Melbourne | Stonnington   |          510 |                 2139 |       4.80 | 2025-09-11
+    8 | Brisbane  | Brisbane City |          435 |                 1999 |       4.78 | 2026-01-13
+    9 | Sydney    | Randwick      |          364 |                 1731 |       4.80 | 2025-09-09
+   10 | Melbourne | Moreland      |          353 |                 1502 |       4.78 | 2025-09-08
+(10 rows)
+
+CREATE FUNCTION
+CREATE FUNCTION
+DROP TABLE
+CREATE TABLE
+                     section                     
+-------------------------------------------------
+ Drop Task 2 indexes before WITHOUT-index timing
+(1 row)
+
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+ANALYZE
+                   section                   
+---------------------------------------------
+ Measure WITHOUT indexes, 3 runs per dataset
+(1 row)
+
+INSERT 0 3
+INSERT 0 3
+INSERT 0 3
+        section        
+-----------------------
+ Create Task 2 indexes
+(1 row)
+
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+                 section                  
+------------------------------------------
+ Measure WITH indexes, 3 runs per dataset
+(1 row)
+
+INSERT 0 3
+INSERT 0 3
+INSERT 0 3
+                section                 
+----------------------------------------
+ Individual timing runs in milliseconds
+(1 row)
+
+   index_state   | dataset | run_no | execution_ms 
+-----------------+---------+--------+--------------
+ without indexes | small   |      1 |     2079.703
+ without indexes | small   |      2 |     1893.241
+ without indexes | small   |      3 |     2467.926
+ without indexes | medium  |      1 |    11202.863
+ without indexes | medium  |      2 |    10466.352
+ without indexes | medium  |      3 |    10041.218
+ without indexes | large   |      1 |    23572.164
+ without indexes | large   |      2 |    23618.457
+ without indexes | large   |      3 |    21480.018
+ with indexes    | small   |      1 |       35.202
+ with indexes    | small   |      2 |       27.612
+ with indexes    | small   |      3 |       22.761
+ with indexes    | medium  |      1 |      208.070
+ with indexes    | medium  |      2 |      121.372
+ with indexes    | medium  |      3 |      109.147
+ with indexes    | large   |      1 |      630.558
+ with indexes    | large   |      2 |      342.623
+ with indexes    | large   |      3 |      283.250
+(18 rows)
+
+                section                 
+----------------------------------------
+ Average timing summary in milliseconds
+(1 row)
+
+ dataset | without_indexes_ms | with_indexes_ms | speedup_factor | reduction_percent 
+---------+--------------------+-----------------+----------------+-------------------
+ small   |           2146.957 |          28.525 |          75.27 |             98.67
+ medium  |          10570.144 |         146.196 |          72.30 |             98.62
+ large   |          22890.213 |         418.810 |          54.66 |             98.17
+(3 rows)
+
+                  section                   
+--------------------------------------------
+ Large dataset EXPLAIN ANALYZE WITH indexes
+(1 row)
+
+                                                                              QUERY PLAN                                                                              
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   ->  Sort (actual rows=10 loops=1)
+         Sort Key: (count(*)) DESC, (sum((count(*)))) DESC, c.city_name, n.nhood_name
+         Sort Method: top-N heapsort  Memory: 26kB
+         ->  GroupAggregate (actual rows=30 loops=1)
+               Group Key: c.city_name, n.nhood_name
+               Filter: (sum((count(*))) >= '650'::numeric)
+               Rows Removed by Filter: 166
+               ->  Sort (actual rows=20440 loops=1)
+                     Sort Key: c.city_name, n.nhood_name
+                     Sort Method: quicksort  Memory: 2009kB
+                     ->  Hash Join (actual rows=20440 loops=1)
+                           Hash Cond: (l.neighbourhood = n.id)
+                           ->  Nested Loop (actual rows=20440 loops=1)
+                                 ->  Nested Loop (actual rows=21253 loops=1)
+                                       Join Filter: (c.id = l.city_id)
+                                       Rows Removed by Join Filter: 102122
+                                       ->  Nested Loop (actual rows=41125 loops=1)
+                                             ->  GroupAggregate (actual rows=46048 loops=1)
+                                                   Group Key: reviews_large.listing_id
+                                                   ->  Index Only Scan using idx_t2_reviews_large_positive_listing_date on reviews_large (actual rows=231579 loops=1)
+                                                         Heap Fetches: 0
+                                             ->  Index Scan using idx_t2_listings_large_wifi_join on listings_large l (actual rows=1 loops=46048)
+                                                   Index Cond: (id = reviews_large.listing_id)
+                                       ->  Materialize (actual rows=3 loops=41125)
+                                             ->  Seq Scan on cities c (actual rows=3 loops=1)
+                                                   Filter: ((country)::text = 'Australia'::text)
+                                                   Rows Removed by Filter: 9
+                                 ->  Index Only Scan using idx_t2_hosts_verified on hosts h (actual rows=1 loops=21253)
+                                       Index Cond: (id = l.host_id)
+                                       Heap Fetches: 0
+                           ->  Hash (actual rows=551 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 36kB
+                                 ->  Seq Scan on neighbourhoods n (actual rows=551 loops=1)
+ Planning Time: 1.607 ms
+ Execution Time: 282.071 ms
+(36 rows)
+

@@ -1,0 +1,1356 @@
+
+
+===== PAGE 1 =====
+ 
+ 
+ 
+ 
+ 
+PostgreSQL vs Spark Querying and 
+Optimisation  
+DATA3404: Scalable Data Management 
+  
+  
+  
+  
+ 
+ 
+ 
+560375880 
+560364725 
+540054855 
+ 
+TUT05-AssignmentGroup-07 
+ 
+ 
+ 
+ 
+
+
+===== PAGE 2 =====
+ 
+1.​Introduction 
+Short-term rental platforms such as AirBnB generate large datasets about listings, hosts, 
+locations and guest reviews. Working with this type of data is useful for understanding how 
+query performance changes when the same analysis is run over increasingly large tables. 
+In this assignment we use a real AirBnB dataset to test the same queries under different data 
+volumes to see how execution time and query plans change depending on the size. 
+The work is divided into three tasks, we will explain the methodology used, the results that 
+we got and the final evaluation of them.Overall, the objective of this report is showing how 
+different optimisation choices can  affect performance, and to compare the behaviour of a 
+relational database system with a distributed data processing framework. 
+2.​Data Description 
+2.1 Dataset Source 
+The dataset comes from the Inside AirBnB project (link), which covers 12 cities across 
+Europe, North America, Asia-Pacific, and Australia. We where provided with three dataset 
+sizes for testing the scalability. 
+ 
+Dataset Size 
+Listings 
+Reviews  
+Use 
+Small 
+10,800 
+442,000 
+Baseline testing 
+Medium 
+54,000 
+2,210,000 
+Mid-scale testing 
+Large 
+108,464 
+4,424,387 
+Full-scale 
+benchmarking 
+Table 1: Dataset Sizes  
+2.2 Schema and Key Variables 
+ 
+Table 
+Key Columns 
+Role in Analysis 
+Cities 
+id, city_name, country 
+Filter to 
+Australia/Melbourne 
+Hosts 
+id, is_superhost, is_verified 
+Filter to superhosts and 
+verified hosts 
+Listings 
+id, host_id, city_id, 
+neighbourhood, amenities, 
+rating, minimum_nights, 
+property_type 
+Core entity for all three 
+tasks 
+Neighbourhoods 
+id, city_id, nhood_name 
+Join to get neighborhood 
+
+
+===== PAGE 3 =====
+ 
+names 
+Reviews 
+id, listing_id, review_date, 
+comments 
+Count reviews, filter by 
+date/content 
+Table 2: Schema Tables and Their Role in Each Task 
+2.3 Data Preprocessing 
+Before running the queries, the CSV files were loaded into PostgreSQL and Databricks. 
+Some small preprocessing steps were needed to make the data usable across both platforms. 
+In PostgreSQL, the CSV files used the string ‘null’ to represent missing values, so the copy 
+commands included the null option. This ensured that missing values were loaded as actual 
+SQL nulls instead of plain text. 
+For Task 3, hotel and hostel-type listings were excluded from the occupancy calculation as 
+the assignment specified, since these properties may contain several rooms and the dataset 
+does not indicate the actual number of available rooms. Including them could therefore distort 
+the estimated occupancy rate. 
+In Spark, some columns needed explicit casting before joins. For example, listing_id in the 
+reviews data was read as a string in some cases, and in others they were treated as numeric 
+values. This was handled by casting the column to a compatible type before joining reviews 
+with listings. 
+For the occupancy model in Task 3, the booking length was calculated as the maximum 
+between 3 and the listing’s minimum nights, capped at 21 days. This follows the Inside 
+AirBnB San Francisco model used in the assignment. 
+3.​Methodology of each task 
+3.1 Task 1: Top Melbourne Superhost Listings (PostgreSQL) 
+Task 1 asks for the top 10 listings in Melbourne, managed by superhosts, that received the 
+most reviews during 2025. The output includes the listing id, listing name, number of reviews 
+in 2025 and the latest review date for each listing. 
+ 
+The query joins the Listings, Hosts, Cities and Reviews tables. The Cities table is used to 
+restrict the results to Melbourne, while the Hosts table is used to keep only listings managed 
+by superhosts. The Reviews table is filtered to reviews dated between 2025-01-01 and 
+2026-01-01. The filtered reviews are grouped by listing so that it can count the number of 
+reviews and find the latest review date. 
+ 
+To improve the performance, indexes were created as asked in the assignment. The main 
+index was a composite index on the reviews table using listing_id and review_date, since 
+these columns are involved in joining reviews to listings and filtering reviews by year. 
+Additional indexes were created on the listings table to support joins that had  host_id and 
+city_id. 
+ 
+
+
+===== PAGE 4 =====
+ 
+The query was executed on all three datasets before and after creating the indexes to see the 
+impact of the indexes in all sizes. 
+3.2 Task 2: Australian Neighbourhood Analysis (PostgreSQL vs 
+Databricks)       
+Task 2 combines filters on listings, hosts, cities and review text. The aim is to find the top 
+Australian city-neighbourhoods by total number of positive reviews, while also reporting the 
+number of qualifying listings in each neighbourhood. A listing qualifies only if it is located in 
+Australia, belongs to a verified host, offers Wifi, and has at least one positive review, which is 
+defined as containing either “great place” or “clean place”. 
+ 
+The query first filters the reviews table to keep only positive reviews. These reviews are then 
+grouped by listing_id, producing the number of positive reviews and the most recent positive 
+review date for each listing. This pre-aggregation is important because it avoids joining every 
+individual positive review directly with the listings table. It also prevents the listing rating 
+from being counted multiple times for listings with many reviews. 
+ 
+The aggregated review results are then joined with listings and hosts. Listings are filtered to 
+those with Wifi, and hosts are filtered to verified hosts. The query then joins with Cities and 
+Neighbourhoods, keeps only Australian cities, groups the results by city and neighbourhood, 
+and calculates the number of qualifying listings, the total number of positive reviews, the 
+average rating and the most recent review date. Finally, only neighbourhoods with at least 
+650 positive reviews are kept. 
+ 
+For PostgreSQL, indexes were tested as in task one to reduce the amount of data scanned 
+before the joins and aggregation. Since the review filter searches inside the comments 
+column, this part of the query is expensive, especially on the medium and large datasets. 
+Runtime was measured before and after indexing on all three dataset sizes. The same logical 
+query was also run in Databricks on the large dataset so that PostgreSQL and Spark execution 
+could be compared. 
+ 
+ Figure 1:  Summary of the Logical Structure of the Task 2 Query 
+3.3 Task 3: PySpark Occupancy Rate Estimation 
+The occupancy rate model (San Francisco model, Inside AirBnB) estimates the proportion of 
+days per year a listing is occupied, using reviews as a proxy for bookings. The formula 
+applied was: 
+  
+occupancy_rate = min( (review_count_2025 / 0.67) * booking_length / 365.0, 1.0 ) 
+  
+
+
+===== PAGE 5 =====
+ 
+where booking_length = min(max(minimum_nights, 3), 21). The 0.67 divisor accounts for 
+the estimated 67% review response rate — approximately one in three bookings does not 
+result in a review. 
+  
+The PySpark pipeline reads all CSV files, filters to the target city, computes occupancy rates, 
+joins neighbourhood names, ranks listings within each neighbourhood using a window 
+function, aggregates neighbourhood-level statistics, and returns the top 10 neighbourhoods by 
+average occupancy rate. Lazy evaluation means no computation occurs until an action such as 
+.show() is called. (See Appendix C for full PySpark code.) 
+  
+The physical design alternative evaluated was partitioned Parquet: the listings CSV was 
+written to Parquet format, partitioned by city_id. This enables Spark's partition pruning to 
+read only the target city's data folder, combined with Parquet's columnar binary format which 
+avoids reading irrelevant columns. 
+3.4 Experimental Setup 
+All PostgreSQL experiments were run after loading the AirBnB schema and the three dataset 
+sizes into separate physical tables. The same logical query was executed on the three datasets 
+by changing only the table suffixes (for example, Reviews_Small, Reviews_Medium and 
+Reviews_Large). 
+ 
+For Tasks 1 and 2, each query was first executed without the proposed indexes. The indexes 
+were then created, the database statistics were refreshed using ANALYZE, and the same 
+query was executed again. This allowed the output and runtime to be compared before and 
+after indexing. 
+ 
+Execution time was measured using PostgreSQL timing. Where possible, each query was run 
+three times and the average runtime was reported. This was done to reduce the effect of small 
+runtime variations caused by caching, background processes or temporary system load. 
+EXPLAIN ANALYZE was also used to inspect the execution plan and confirm whether 
+PostgreSQL used the proposed indexes. 
+ 
+For Databricks, on tasks 2 and 3, the datasets were loaded into the assignment environment 
+and executed using Spark SQL and PySpark DataFrame API. Runtime was measured around 
+the action that triggered the computation. For Task 3, this was the final action, such as 
+.show(), which output the final result.  
+ 
+ 
+ 
+ 
+ 
+ 
+
+
+===== PAGE 6 =====
+ 
+4.​Results and Analysis 
+4.1 Task 1: Top Melbourne Superhost Listings 
+4.1.1 Query Outputs 
+Here we have the output solutions of the query we proposed for this task: 
+ 
+Rank 
+Listing id 
+Listing Name 
+Reviews - 
+Small 
+Last Review 
+1 
+10395706387
+01047021 
+Wanderlust - I want something just like 
+this 
+92 
+07/09/2025 
+2 
+22326430 
+Bedroom/Queen Bed, 10 minutes from 
+Melb. Airport 
+79 
+03/09/2025 
+3 
+95903870691
+9968324 
+Walk to Skybus • Cot Available • Free 
+Car Park • 
+74 
+08/09/2025 
+4 
+12916024649
+57573749 
+Yarra Fox Farm Cottage Farmstay 
+72 
+07/09/2025 
+5 
+53011342 
+61F Luxury Melb CBD 3BR.2Bath. 
+8Pax. Free 2Carpark 
+64 
+08/09/2025 
+6 
+11605783603
+10277691 
+Finnstar- Your place your space. 
+64 
+01/09/2025 
+7 
+49178188 
+2BR| Free onsite parking, Pool, 
+Balcony (S29) 
+61 
+27/08/2025 
+8 
+85380684064
+0632874 
+Highrise SubPenthouse|3BR| 2onsite 
+carparks (S42A) 
+60 
+28/08/2025 
+9 
+10446241836
+96926866 
+Heart CBD Sky high Modern 1B1B 
+59 
+08/09/2025 
+10 
+11989179881
+15254977 
+New York style Collins St CBD city 
+View + Gym 
+58 
+18/08/2025 
+Table 3: Task 1 Results - Small Dataset. Full Results of Top-10 Listings 
+ 
+ 
+Rank 
+Listing id 
+Listing Name 
+Reviews - 
+Medium 
+Last Review 
+1 
+35778028 
+One-Bedroom Apartment at MAC 
+South Yarra 
+126 
+2025-08-31 
+
+
+===== PAGE 7 =====
+ 
+2 
+86417452198
+8726467 
+Studio at MAC St Kilda Blessington 
+St 
+109 
+2025-08-31 
+3 
+78230823408
+9243427 
+Wildernest - Escape to Paradise 
+104 
+2025-09-11 
+4 
+10540465585
+58260953 
+Spacious Bedroom with Private 
+Bathroom 
+94 
+2025-09-08 
+5 
+10395706387
+01047021 
+Wanderlust - I want something just 
+like this 
+92 
+2025-09-07 
+6 
+59761830234
+4980080 
+Secluded Off-Grid Tiny House With 
+Bath On The Deck 
+81 
+2025-09-07 
+7 
+22326430 
+Bedroom/Queen Bed, 10 minutes from 
+Melb. Airport 
+79 
+2025-09-03 
+8 
+79034592018
+9345496 
+Pobblebonk 
+77 
+2025-09-11 
+9 
+24395409 
+Master Bedroom w/ensuite 10 min. 
+from Melb Airport 
+74 
+2025-08-30 
+10 
+89397725603
+5934615 
+The Elwood Beach Guest House 
+74 
+2025-09-07 
+Table 4: Task 1 Results - Medium Dataset. Full results of Top-10 Listings 
+ 
+Rank 
+Listing id 
+Listing Name 
+Reviews - 
+Large 
+Last Review 
+1 
+35778028 
+One-Bedroom Apartment at MAC 
+South Yarra 
+126 
+2025-08-31 
+2 
+86417452198
+8726467 
+Studio at MAC St Kilda Blessington 
+St 
+109 
+2025-08-31 
+3 
+78230823408
+9243427 
+Wildernest - Escape to Paradise 
+104 
+2025-09-11 
+4 
+10540465585
+58260953 
+Spacious Bedroom with Private 
+Bathroom 
+94 
+2025-09-08 
+5 
+10395706387
+01047021 
+Wanderlust - I want something just 
+like this 
+92 
+2025-09-07 
+6 
+21180683 
+Stunning Architecturally Designed 
+Studio 
+87 
+2025-09-06 
+7 
+67787385542
+Mountain View Spa Cottage 
+87 
+2025-09-05 
+
+
+===== PAGE 8 =====
+ 
+5733732 
+8 
+47913396 
+Westgarth. Location, location, 
+location! 
+86 
+2025-09-11 
+9 
+53345887 
+Apartment with stunning view to 
+Dockland Harbour. 
+84 
+2025-09-06 
+10 
+59761830234
+4980080 
+Secluded Off-Grid Tiny House With 
+Bath On The Deck 
+81 
+2025-09-07 
+Table 5: Task 1 Results - Large Dataset. Full Results of Top-10 Listings 
+ 
+Dataset 
+1st Attempt 
+2nd Attempt 
+3rd Attempt 
+Average (s) 
+Small 
+0.122 
+0.127 
+0.135 
+0,128 
+Medium 
+0.351 
+0.434 
+0.383 
+0.389 
+Large 
+0.747 
+0.744 
+0.734 
+0.742 
+Table 6: Metrics of Time: Average Time of Three Different Attempts on Each Table (s) 
+ 
+The large dataset output identifies the top Melbourne superhost listings by 2025 review 
+count. Note that the listing ID is included in the full result set (Appendix D), and the result is 
+ordered by the total count of 2025 reviews. 
+4.1.2 Index Performance 
+After trying the datasets without tables, we created indexes to see the change on execution 
+time and the plan the engine used to find the asked data. Separate indexes were created for 
+each dataset scale (small, medium and large). Although the query logic is similar in all, 
+depending on the size the data is treated in a different physical table (Reviews_Small, 
+Reviews_Medium, Reviews_Large, etc.). Because indexes belong to a specific table, a 
+separate index had to be created for each dataset version.  
+Two categories of indexes were tested. The first group (idx_reviews_*_lid_date) targets the 
+Reviews tables and was designed to support the join on listing_id and the filtering of reviews 
+by review_date. Since the query aggregates reviews from the year 2025 before joining with 
+the listings table, this index was expected to reduce the cost of scanning and grouping review 
+records. 
+The second group (idx_listings_*_host) targets the Listings tables and was intended to 
+support the joins and filtering conditions involving host_id and city_id. These columns are 
+used when connecting listings to hosts and cities in order to restrict the result to Melbourne 
+listings managed by superhosts. 
+All indexes were tested because the objective was not to only create indexes, but to check the 
+performance, and see if PostgreSQL would improve the execution plans and or runtimes. The 
+results where the following: 
+
+
+===== PAGE 9 =====
+ 
+Dataset 
+1st Attempt 
+2nd Attempt 
+3rd Attempt 
+Average (s) 
+Small 
+0.151 
+0.104 
+0.115 
+0,123 
+Medium 
+0.261 
+0.237 
+0.196 
+0.231 
+Large 
+0.489 
+0.564 
+0.492 
+0.515 
+Table 7: Metrics of Time: Average Time of Three Attempts on Each Table with Indexes Created (s) 
+ 
+Dataset 
+Without Index (s) 
+With Index (s) 
+Improvement 
+Small 
+0,128 
+0,123 
+1.04x faster 
+Medium 
+0.389 
+0.231 
+1.68x faster 
+Large 
+0.742 
+0.515 
+1.44x faster 
+Table 8: Task 1 Execution Times Before and After Index Creation 
+ 
+It’s possible to observe that the indexes improved runtime in all three scenarios. The 
+improvement is small on the small dataset, where the baseline query was already inexpensive, 
+but becomes more visible on the medium and large datasets. However, the query still needs to 
+aggregate a substantial subset of 2025 reviews, so indexing improves access and join costs 
+but does not remove the aggregation workload entirely.  
+The medium dataset achieved the largest improvement, decreasing from 0.389 seconds to 
+0.231 seconds. 
+ 
+Figure 1:Task 1 PostgreSQL Average Runtime With and Without Indexes 
+
+
+===== PAGE 10 =====
+ 
+ 
+Figure 2: Task 1 PostgreSQL Speedup After Index Creation 
+4.1.3 Execution Plan Comparison Before and After Indexing 
+EXPLAIN ANALYZE was executed before and after to evaluate how the index affected this 
+task. 
+Before indexing, PostgreSQL used parallel sequential scan operations over the Reviews 
+tables, so a large quantity of data had to be reviewed and scanned sequentially before 
+grouping and joining. The aggregation happened using HashAggregate, while joins were 
+handled mainly through hash joins and nested loops. 
+After indexing, PostgreSQL began using the proposed indexes directly. In particular: 
+●​ idx_reviews_*_lid_date through Index Only Scan 
+●​ idx_listings_*_host through Index Scan 
+The execution plans shifted towards merge join and index-based access paths and the amount 
+of sequential scanning on the Reviews tables was reduced. Here is a small summary of the 
+changes in the plan: 
+Concept 
+Before indexing 
+After indexing 
+Reviews access 
+Parallel Seq Scan on Reviews 
+tables 
+Index Only Scan using 
+idx_reviews_*_lid_date 
+Listings access 
+Sequential scan / standard 
+join access 
+Index Scan using idx_listings_*_host 
+Aggregation 
+HashAggregate 
+GroupAggregate 
+Main join 
+strategy 
+Hash Join + Nested Loop 
+Merge Join + Nested Loop 
+
+
+===== PAGE 11 =====
+ 
+Sorting 
+Top-N heapsort 
+Top-N heapsort 
+Heap fetches 
+Required table reads 
+No Heap Fetches 
+Table 9: Key Execution Plan Differenes 
+ 
+An 
+example 
+of 
+how 
+the 
+plan 
+was 
+improved, 
+PostgreSQL 
+used 
+the 
+index 
+idx_reviews_medium_lid_date when filtering reviews from 2025: 
+ 
+Index 
+Only 
+Scan 
+using 
+idx_reviews_medium_lid_date 
+on 
+reviews_medium  
+(cost=0.43..60152.45 rows=425394 width=12) (actual time=1.260..214.376 rows=417222.00 
+loops=1) 
+The listings index was also used during the joins:  
+Index Scan using idx_listings_medium_host on listings_medium l  (cost=0.29..8.31 rows=1 
+width=54) (actual time=0.034..0.056 rows=0.38 loops=9409) 
+We do want to point out that the indexes do not eliminate all the aggregation workload, but 
+they reduce the amount of scanning and improve joint efficiency enough to finish with a 
+faster overall execution plan. 
+4.2 Task 2: Australian Neighbourhood Analysis 
+Task 2 identifies Australian city-neighbourhoods with strong positive-review activity among 
+listings that satisfy the required filters. A listing is included only if it is in Australia, belongs 
+to a verified host, offers Wifi, and has at least one review comment containing either “great 
+place” or “clean place”. The final result is grouped by city and neighbourhood, and 
+neighbourhoods are ranked by the total number of positive reviews. The number of qualifying 
+listings, average rating, and most recent positive review date are also reported.  
+The PostgreSQL query uses two CTEs in one SQL statement. The first one filters and 
+aggregates positive reviews by listing_id while the second joins the per-listing counts with 
+the listings and hosts, so we only keep verified hosts and listings with Wifi. This way we 
+don’t multiply listings rows by every matching review before the final neighbourhood-level 
+aggregation. 
+4.2.1 Query Outputs 
+The same output is produced before and after indexing, because indexes change the execution 
+plan and runtime, not the query result. The result is ordered by num_positive_reviews DESC 
+first, with num_listings DESC used as a tie-breaker. 
+ 
+Table 10: Task 2 PostgreSQL Output - Small Dataset 
+ 
+Rank 
+City 
+Neighbourhood 
+Num 
+Listings 
+Num Positive 
+Reviews 
+Avg 
+Rating 
+Most Recent 
+Review 
+1 
+Melbourne 
+Melbourne 
+363 
+1874 
+4.75 
+2025-09-08 
+2 
+Sydney 
+Sydney 
+227 
+1222 
+4.71 
+2025-09-11 
+
+
+===== PAGE 12 =====
+ 
+Table 11: Task 2 PostgreSQL Output - Medium Dataset 
+ 
+ 
+Table 12: Task 2 PostgreSQL Output - Large Dataset 
+ 
+The outputs show that Melbourne and Sydney neighbourhoods dominate the top results, with 
+Brisbane also appearing in the top 10 on the medium and large datasets. Melbourne has the 
+Rank 
+City 
+Neighbourhood 
+Num 
+Listings 
+Num Positive 
+Reviews 
+Avg 
+Rating 
+Most Recent 
+Review 
+1 
+Melbourne 
+Melbourne 
+1913 
+10670 
+4.74 
+2025-09-09 
+2 
+Sydney 
+Sydney 
+1030 
+5506 
+4.73 
+2025-09-11 
+3 
+Melbourne 
+Port Phillip 
+515 
+2542 
+4.81 
+2025-09-02 
+4 
+Melbourne 
+Yarra 
+423 
+2166 
+4.82 
+2025-09-09 
+5 
+Melbourne 
+Yarra Ranges 
+278 
+1613 
+4.89 
+2025-08-31 
+6 
+Sydney 
+Waverley 
+317 
+1373 
+4.81 
+2025-09-09 
+7 
+Brisbane 
+South Brisbane 
+156 
+1285 
+4.73 
+2026-01-15 
+8 
+Melbourne 
+Stonnington 
+242 
+1042 
+4.80 
+2025-09-11 
+9 
+Brisbane 
+Brisbane City 
+203 
+875 
+4.78 
+2026-01-13 
+10 
+Sydney 
+Randwick 
+189 
+827 
+4.80 
+2025-09-09 
+Rank 
+City 
+Neighbourhood 
+Num 
+Listings 
+Num Positive 
+Reviews 
+Avg 
+Rating 
+Most Recent 
+Review 
+1 
+Melbourne 
+Melbourne 
+3688 
+20250 
+4.73 
+2025-09-11 
+2 
+Sydney 
+Sydney 
+2071 
+10878 
+4.73 
+2025-09-11 
+3 
+Melbourne 
+Port Phillip 
+1011 
+4809 
+4.81 
+2025-09-10 
+4 
+Melbourne 
+Yarra 
+800 
+3959 
+4.83 
+2025-09-09 
+5 
+Melbourne 
+Yarra Ranges 
+542 
+3228 
+4.88 
+2025-09-07 
+6 
+Sydney 
+Waverley 
+654 
+2668 
+4.80 
+2025-09-11 
+7 
+Brisbane 
+South Brisbane 
+332 
+2653 
+4.73 
+2026-01-15 
+8 
+Melbourne 
+Stonnington 
+510 
+2139 
+4.80 
+2025-09-11 
+9 
+Brisbane 
+Brisbane City 
+435 
+1999 
+4.78 
+2026-01-13 
+10 
+Sydney 
+Randwick 
+364 
+1731 
+4.80 
+2025-09-09 
+
+
+===== PAGE 13 =====
+ 
+highest total positive-review count in all three dataset sizes. The ranking is based on 
+positive-review volume, while the number of qualifying listings is also reported for each 
+neighbourhood. 
+4.2.2 Index Performance and Optimization 
+The query was run three times on each dataset before creating the Task 2 indexes and three 
+times again after creating the indexes. The average runtime was used for comparison. 
+ 
+Table 13: Task 2 PostgreSQL Runtime Without Indexes 
+ 
+Table 14: Task 2 PostgreSQL Runtime With Indexes 
+ 
+Table 15: Task 2 PostgreSQL Runtime Comparison 
+ 
+Dataset 
+Run 1 (s) 
+Run 2 (s) 
+Run 3 (s) 
+Average 
+(s) 
+Small 
+2.003 
+1.929 
+1.900 
+1.944 
+Medium 
+12.237 
+11.688 
+12.709 
+12.211 
+Large 
+26.505 
+24.157 
+24.071 
+24.911 
+Dataset 
+Run 1 (s) 
+Run 2 (s) 
+Run 3 (s) 
+Average (s) 
+Small 
+1.561 
+1.208 
+1.190 
+1.320 
+Medium 
+16.698 
+14.736 
+15.226 
+15.553 
+Large 
+22.875 
+24.383 
+26.094 
+24.451 
+Dataset 
+Without 
+Index Avg 
+(ms) 
+With Index 
+Avg (ms) 
+Speedup 
+Factor 
+Runtime Change 
+Small 
+1943.984 
+1319.828 
+1.47x 
+32.11% faster 
+Medium 
+12211.253 
+15553.095 
+0.79x 
+27.37% slower 
+Large 
+24911.255 
+24450.619 
+1.02x 
+1.85% faster 
+
+
+===== PAGE 14 =====
+ 
+ 
+Figure 3: Average PostgreSQL Runtime for Task 2 With and Without Indexes 
+Figure 4: Task 2 PostgreSQL Index Effectiveness by Dataset Size 
+ 
+The final Task 2 index set produced mixed performance. The small dataset improved from 
+1943.984 ms to 1319.828 ms, giving a 1.47x speedup. The large dataset improved only 
+slightly, from 24911.255 ms to 24450.619 ms, giving a 1.02x speedup. The medium dataset 
+became slower, increasing from 12211.253 ms to 15553.095 ms. This result shows that 
+indexes do not always mean faster execution. The GIN index on amenities supports the Wifi 
+array-containment filter, the B-tree indexes support joins and grouping, and the GIN trigram 
+index helps PostgreSQL find positive comments.  
+While B-tree indexes stays relatively compact and efficient for equality, range lookups, and 
+join keys, the size of GIN indexes is typically more significant. GIN trigram indexes are 
+resource-intensive because they store searchable text fragments. So they are really suitable 
+for this analytical, but in a read-heavy workload, they would have significantly slower 
+performance, due frequent INSERT, UPDATE, or DELETE operations. 
+
+
+===== PAGE 15 =====
+ 
+4.2.3 PostgreSQL vs Databricks SQL 
+The same logical Task 2 query was also run in Databricks on the Large dataset. Since 
+Databricks stored amenities as a string in the temporary CSV-backed tables, the Wifi 
+condition was checked using a string pattern rather than PostgreSQL’s array-containment 
+operator. The Databricks query was run three times and the average runtime was calculated. 
+ 
+Platform 
+Dataset 
+Run 1 (s) 
+Run 2 (s) 
+Run 3 (s) 
+Average 
+(s) 
+Databricks/Spark CSV temp 
+tables 
+Large 
+10.526 
+9.645 
+8.595 
+9.589 
+Table 16: Task 2 Databricks runtime on Large dataset 
+Platform 
+State 
+Avg Runtime (s) 
+Comment 
+PostgreSQL 
+Without indexes 
+24.911 
+Baseline PostgreSQL runtime 
+PostgreSQL 
+With Task 2 indexes 
+24.451 
+Slightly faster than baseline 
+Databricks/Spark 
+CSV temp tables with 
+Photon 
+9.589 
+Fastest in the Large-dataset 
+comparison 
+Table 17: Task 2 PostgreSQL vs Databricks Large Dataset Comparison 
+ 
+ 
+Figure 5: Large-dataset Runtime Comparison Between PostgreSQL and Databricks/Spark 
+ 
+For the final Large-dataset comparison, Databricks/Spark averaged 9.589 seconds across 
+three runs. As PostgreSQL averaged 24.911 seconds without indexes and 24.451 seconds 
+with the final Task 2 indexes, Databricks was faster than PostgreSQL in this final experiment. 
+The results are based on the final PostgreSQL index set, which prioritizes general-purpose 
+indexing strategies over highly selective partial indexes. Databricks does not use PostgreSQL 
+styled indexes on these csv-based temporary tables, but Spark can process the scan, filtering, 
+joins, shuffling, aggregation, and final top-10 ordering in parallel. This explains why 
+Databricks performed better on the Large dataset in the final comparison. 
+
+
+===== PAGE 16 =====
+ 
+4.3 Task 3: PySpark Occupancy Rate Analysis 
+4.3.1 Melbourne Occupancy Results 
+The analysis was run for Melbourne as the target city.  
+ 
+Rank 
+Neighbourhood 
+Listings 
+Avg Occ Rate 
+Top Listing 
+(Name) 
+1 
+Yarra Ranges 
+1,065 
+14.78 
+Precinct 
+Cottage (Olinda 
+- 
+Old 
+Police 
+station) 
+2 
+Nillumbik 
+109 
+13.76 
+Duck'n 
+Hill 
+Cottage (& EV 
+charge station) 
+3 
+Melbourne 
+7,637 
+12.22 
+Modern 
+1-Bedroom 
+CBD 
+Central 
+Apartment 
+4 
+Hume 
+324 
+10.31 
+Modern Retreat 
+in Sunbury 
+5 
+Cardinia 
+194 
+9.66 
+Huxtabus - The 
+tiny house with 
+Amazing Views 
+6 
+Yarra 
+1,739 
+9.24 
+Richmond 
+Studio 
+Apartment 
+7 
+Maribyrnong 
+621 
+8.19 
+Luxury 
+4BR, 
+Walk to Park & 
+Train 
+8 
+Frankston 
+280 
+7.59 
+2 Bedroom Unit 
+FREE 
+WiFi/Netflix 
+- 
+Close to Beach 
+9 
+Hobsons Bay 
+285 
+7.57 
+Leaf & Light 
+Comfort Unit 
+10 
+Maroondah 
+125 
+7.27 
+Beetle's 
+Table 18: Task 3 Results - Melbourne, Large Dataset 
+ 
+The results show clear differences in estimated occupancy rates across Melbourne 
+neighbourhoods. Yarra Ranges, Nillumbik and Melbourne appear as the highest-ranked 
+neighbourhoods in the large dataset. These values should not be interpreted as exact 
+
+
+===== PAGE 17 =====
+ 
+real-world occupancy rates, but as estimates based on review activity and the Inside Airbnb 
+occupancy model.  
+4.3.2 Spark Query Plan and Lazy Evaluation  
+For this task, we used PySpark transformations to build the occupancy-rate pipeline. One 
+important point is that Spark does not execute these transformations immediately. Operations 
+and the window ranking only define the steps that Spark will need to perform later. 
+In our pipeline, we filtered the listings to the selected city and removed hotel and hostel-type 
+properties. Then, we filtered the reviews to the year 2025 and grouped them by listing_id to 
+count how many reviews each listing received. After that, we joined the review counts back 
+with the listings data and calculated the estimated occupancy rate using the formula of Inside 
+Airbnb. Finally, we joined the neighbourhood names grouping the results by neighbourhood 
+and ranked  the top listings within each neighbourhood using a window function to rank. 
+After creating this, then we started with the computation part.  
+This is why Spark calls it “Lazy Evaluation”, most lines of code do not run the full 
+computation, but instead add another step to the execution plan. For this reason, the runtime 
+is measured around the final action, otherwise just getting the transformation steps time 
+would not represent the real execution time. 
+We also used explain(True) to inspect the query plan. The plan showed that Spark reads the 
+CSV files, applies the filters, performs joins between listings, reviews, cities and 
+neighbourhoods, aggregates the data by listing and neighbourhood, and then applies the 
+ranking step. The most expensive parts of the plan are the joins and aggregations, especially 
+because the reviews table is large and Spark needs to shuffle data by keys such as listing_id 
+and neighbourhood. 
+With the plan, we where able to understand why the physical design of the data matters. 
+When Spark reads from CSV files, it has to parse text input and may read more columns than 
+needed. With a Delta/Parquet-based design, the data is stored in a columnar format and can 
+be partitioned by city_id, which can reduce unnecessary reads for city-specific queries. 
+However, in our timing results, the Delta/Parquet measurement for the small dataset included 
+the table creation step, so it was not a pure read-optimised benchmark. 
+In conclusion, the query plan confirmed that this task uses Spark’s lazy evaluation model. It 
+also showed that the main costs came from reading the input files, joining the reviews and 
+listings data, grouping the results, and ranking listings within each neighbourhood.  
+4.3.3 Scalability Across Dataset Sizes 
+Dataset 
+Listings 
+Reviews 
+CSV Time (s) Delta/Parque
+t Time (s) 
+Improvement 
+Small 
+10,800 
+442,000 
+10.422 
+19.702 
+0.53x slower, 
+because Delta 
+table creation is 
+included 
+Medium 
+54,000 
+2,210,000 
+9.089 
+N/A 
+N/A 
+Large 
+108,464 
+4,424,387 
+11.891 
+N/A 
+N/A 
+Table 19: Task 3 Runtime Comparison from Databricks Exported Notebook 
+
+
+===== PAGE 18 =====
+ 
+Figure 6: Task 3 PySpark CSV Runtime by Dataset Size 
+Figure 7: Task 3 Small Dataset CSV Runtime Compared with Delta/Parquet Cell Runtime 
+The runtime were extracted from the table of the exported Databricks notebook. For the small 
+dataset CSV experiment, the total execution time was calculated by summing the durations of 
+the individual cells responsible for data ingestion, transformation setup and the final action. 
+The medium and large CSV runtimes were recorded from their respective single 
+scalability-test cells. It should be noted that the Delta/Parquet metric is currently only 
+reported for the small dataset; this figure includes the initial overhead of writing the Delta 
+tables prior to the analysis, and therefore does not represent a purely read-optimised Parquet 
+benchmarking result. 
+The experiment should therefore be interpreted as a physical design demonstration rather than 
+a pure read-performance benchmark. It shows the main trade-off of physical design in Spark: 
+columnar and partitioned storage requires an initial conversion cost, but it can reduce 
+repeated read cost for later city-specific analytical queries by allowing Spark to read fewer 
+columns and skip irrelevant partitions.  
+
+
+===== PAGE 19 =====
+ 
+5.​Discussion 
+5.1 Limitations 
+The Task 3 occupancy estimates are approximate because reviews are only a proxy for 
+bookings, and the minimum_nights column is only an estimate of actual stay length. 
+Consequently, individual listing occupancy rates calculated by the model may exceed 100%. 
+The results should therefore be interpreted as a comparative ranking of neighbourhood 
+activity rather than exact, real-world occupancy figures. 
+5.2 Assumptions 
+The Inside AirBnB occupancy model relies on two primary assumptions: (1) an estimated 
+fixed 67% review rate to proxy bookings (i.e., one review per 1.5 bookings), and (2) an 
+estimated booking length derived from the listing minimum_nights, capped between 3 and 21 
+days to mitigate data skew. 
+5.3 What Could Be Improved 
+The PostgreSQL results highlight that index design must be carefully evaluated: Task 1 
+demonstrated that a non-selective index on a large table can decrease performance by forcing 
+inefficient index lookups over sequential scans. Task 2 showed that index design must be 
+evaluated using actual runtimes and execution plans. The final Task 2 index set used GIN 
+indexes on amenities, GIN trigram indexes on review comments, and B-tree indexes on join 
+and grouping columns. These indexes improved running time on small dataset and large 
+dataset, but the medium dataset became slower. This is because PostgreSQL still needs to 
+recheck the exact ‘ILIKE’ predicates and complete the joins and aggregations despite the 
+trigram index can identify candidate comment matches. Task 2 therefore demonstrates that 
+indexes are useful tools, but they are not automatically beneficial for every dataset size or 
+query plan. In Spark/Databricks, the greatest performance improvement comes from physical 
+design, specifically converting raw CSV data into partitioned, columnar formats like 
+Delta/Parquet to leverage efficient data skipping and parallel reading. 
+6.​Use of Generative AI 
+Generative AI tools were used as support tools during the whole process of the assignment, 
+but not as a replacement for our own implementation, testing or analysis. The group wrote 
+and executed the SQL queries, created the indexes, collected the PostgreSQL and Databricks 
+runtimes, checked the outputs, and made the final decisions about which results and 
+observations to include in the report. 
+ 
+For Task 1, AI was mainly used to help understand PostgreSQL execution plans, especially 
+the difference between sequential scans, index scans, index-only scans, hash joins, nested 
+loops and aggregation operators. It was also used to review the wording of the explanation 
+and to make the report clearer. The SQL query, index testing, runtime measurements and 
+interpretation of the final results were carried out and verified by the group. 
+ 
+For Task 2, we used it to discuss possible indexing strategies for a query involving text filters, 
+array/string-like attributes and joins across several tables. In particular, it helped clarify why 
+filtering review comments with patterns such as “great place” and “clean place” can be 
+
+
+===== PAGE 20 =====
+ 
+expensive, and why normal B-tree indexes are not always useful for this type of predicate. 
+The group still tested the query directly in PostgreSQL and used the measured runtimes as the 
+basis for the report. 
+ 
+Finally in Task 3, it helped us clarify parts of the PySpark workflow, such as lazy evaluation, 
+the role of actions like collect(), and how to describe the physical design alternative in the 
+report. The PySpark code, output verification and runtime comparison were performed by the 
+group in Databricks. 
+ 
+AI was also used for grammar, phrasing and structure improvements in the written report. 
+The final report content, conclusions and experimental analysis are based on the group’s own 
+understanding and verification of the PostgreSQL and Databricks outputs. AI-generated 
+suggestions were reviewed critically and were not included unless they matched the actual 
+code, execution plans and measured results. 
+7.​Conclusion 
+PostgreSQL and Spark optimize the same analytical workloads using distinct strategies. 
+PostgreSQL performance depends strongly on whether the chosen indexes match the query 
+predicates and are actually selected by the planner. Task 2 produced a more mixed indexing 
+result: the final PostgreSQL indexes improved the small dataset, gave only a slight 
+improvement on the large dataset, and slowed the medium dataset. This highlights the 
+importance of testing indexes with actual runtimes and EXPLAIN ANALYZE rather than 
+assuming that every index will improve performance. In the final large-dataset comparison, 
+Databricks/Spark was faster than PostgreSQL because Spark processed the csv-backed tables 
+in parallel. Spark/Databricks is highly effective for distributed processing and scanning large 
+analytical datasets, with significant performance gains observed when switching from raw 
+CSV ingestion to optimized columnar formats like Delta/Parquet. Across all tasks, the 
+strongest optimisation gains came from reducing expensive review scans and avoiding 
+repeated parsing overhead. 
+References 
+Inside Airbnb. Dataset and data assumptions. https://insideairbnb.com 
+Group Contribution Statement  
+ 
+Student Name 
+Student ID 
+Contribution 
+Carolina Lopez De La 
+Madriz 
+560375880 
+Developed the initial 
+baseline code for all three 
+tasks, including the 
+foundational SQL queries 
+for PostgreSQL and the 
+PySpark DataFrame script 
+for Databricks. Led the 
+specific code and physical 
+design optimizations for 
+
+
+===== PAGE 21 =====
+ 
+Task 3, including 
+implementing the Parquet 
+partitioned storage approach 
+Skylar 
+540054855 
+Executed the performance 
+benchmarking across the 
+small, medium, and large 
+datasets on both PostgreSQL 
+and Databricks. Responsible 
+for recording execution 
+times, compiling the results 
+into tables, generating the 
+comparative runtime graphs. 
+Andrea 
+560364725 
+Reviewed, refined and 
+finalized the SQL queries 
+for Tasks 1 and 2. Designed, 
+implemented, and tested the 
+PostgreSQL indexing 
+strategies (including B-tree, 
+GIN, and pg_trgm indexes) 
+to optimize the query 
+execution plans and improve 
+runtimes. Report about 
+results in task 1 and 3 with 
+conclusions. Final review on 
+the report. 
+Acknowledgement of External Sources and Generative AI Usage 
+Generative AI assistance was used as a supplementary tool to help debug syntax errors, 
+decipher complex PostgreSQL execution plans, and clarify concepts like Spark’s lazy 
+evaluation paradigm. While AI was useful for generating boilerplate code and explaining 
+theoretical concepts, all final code, execution testing, interpretation of runtimes, and physical 
+design decisions remain the sole work of the group. 
+Concrete Examples of AI Mistakes and Human Verification During the assignment, we 
+encountered several instances where the AI provided theoretically plausible but practically 
+flawed advice, requiring human debugging and verification: 
+●​ Task 2 (Text Search Indexing Limitation): When attempting to optimize the text 
+search for positive reviews (ILIKE '%great place%' OR ILIKE '%clean place%'), the 
+AI initially suggested creating a standard B-tree index on the comments column. 
+However, human verification using EXPLAIN ANALYZE immediately revealed that 
+the PostgreSQL query planner ignored this index entirely because standard B-trees do 
+not support leading wildcard searches. We debugged this by researching PostgreSQL 
+extensions and manually implementing a GIN index with pg_trgm (trigram) 
+operators, which successfully supported the text filtering.​
+ 
+
+
+===== PAGE 22 =====
+ 
+●​ Task 3 (PySpark Lazy Evaluation Disruption): For the occupancy rate calculation, the 
+AI generated a PySpark pipeline that included intermediate .collect() and .toPandas() 
+operations to handle the complex formatting of the top-3 listings array. Human review 
+recognized that this eager execution would pull massive amounts of data back to the 
+driver node, completely breaking Spark's distributed lazy evaluation model. We 
+rejected the AI's approach and rewrote the logic using native PySpark Window 
+functions and string formatting, ensuring execution was properly deferred until the 
+final .show() action. 
+Critique of GenAI Reliability Our experience demonstrated that while GenAI is highly 
+effective as a "co-pilot" for syntax formatting and summarizing documentation, it is 
+unreliable when dealing with physical database design and query planning. The AI lacks the 
+contextual awareness to understand how specific data distributions (like the 4.4 million rows 
+in our Large dataset) impact query execution. It frequently suggested generic optimizations 
+that failed real-world benchmarking. Ultimately, AI cannot replace the process of testing 
+queries, analyzing execution plans, and iterating on physical design choices based on actual 
+runtime data. 
+External Sources 
+Dataset inside AirBnB (https://insideairbnb.com). Used for academic purposes only; not 
+republished. 
+ 

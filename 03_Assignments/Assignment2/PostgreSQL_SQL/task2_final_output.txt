@@ -1,0 +1,531 @@
+SET
+         id          |                    listing_name                    | num_reviews | last_review_date 
+---------------------+----------------------------------------------------+-------------+------------------
+ 1039570638701047021 | Wanderlust - I want something just like this       |          92 | 2025-09-07
+            22326430 | Bedroom/Queen Bed, 10 minutes from Melb. Airport   |          79 | 2025-09-03
+  959038706919968324 | Walk to Skybus • Cot Available • Free Car Park •   |          74 | 2025-09-08
+ 1291602464957573749 | Yarra Fox Farm Cottage Farmstay                    |          72 | 2025-09-07
+            53011342 | 61F Luxury Melb CBD 3BR.2Bath. 8Pax. Free 2Carpark |          64 | 2025-09-08
+ 1160578360310277691 | Finnstar- Your place your space.                   |          64 | 2025-09-01
+            49178188 | 2BR| Free onsite parking, Pool, Balcony (S29)      |          61 | 2025-08-27
+  853806840640632874 | Highrise SubPenthouse|3BR| 2onsite carparks (S42A) |          60 | 2025-08-28
+ 1044624183696926866 | Heart CBD Sky high Modern 1B1B                     |          59 | 2025-09-08
+ 1198917988115254977 | New York style Collins St CBD city View + Gym      |          58 | 2025-08-18
+(10 rows)
+
+         id          |                    listing_name                    | num_reviews | last_review_date 
+---------------------+----------------------------------------------------+-------------+------------------
+            35778028 | One-Bedroom Apartment at MAC South Yarra           |         126 | 2025-08-31
+  864174521988726467 | Studio at MAC St Kilda Blessington St              |         109 | 2025-08-31
+  782308234089243427 | Wildernest - Escape to Paradise                    |         104 | 2025-09-11
+ 1054046558558260953 | Spacious Bedroom with Private Bathroom             |          94 | 2025-09-08
+ 1039570638701047021 | Wanderlust - I want something just like this       |          92 | 2025-09-07
+  597618302344980080 | Secluded Off-Grid Tiny House With Bath On The Deck |          81 | 2025-09-07
+            22326430 | Bedroom/Queen Bed, 10 minutes from Melb. Airport   |          79 | 2025-09-03
+  790345920189345496 | Pobblebonk                                         |          77 | 2025-09-11
+            24395409 | Master Bedroom w/ensuite 10 min. from Melb Airport |          74 | 2025-08-30
+  893977256035934615 | The Elwood Beach Guest House                       |          74 | 2025-09-07
+(10 rows)
+
+         id          |                    listing_name                    | num_reviews | last_review_date 
+---------------------+----------------------------------------------------+-------------+------------------
+            35778028 | One-Bedroom Apartment at MAC South Yarra           |         126 | 2025-08-31
+  864174521988726467 | Studio at MAC St Kilda Blessington St              |         109 | 2025-08-31
+  782308234089243427 | Wildernest - Escape to Paradise                    |         104 | 2025-09-11
+ 1054046558558260953 | Spacious Bedroom with Private Bathroom             |          94 | 2025-09-08
+ 1039570638701047021 | Wanderlust - I want something just like this       |          92 | 2025-09-07
+            21180683 | Stunning Architecturally Designed Studio           |          87 | 2025-09-06
+  677873855425733732 | Mountain View Spa Cottage                          |          87 | 2025-09-05
+            47913396 | Westgarth. Location, location, location!           |          86 | 2025-09-11
+            53345887 | Apartment with stunning view to Dockland Harbour.  |          84 | 2025-09-06
+  597618302344980080 | Secluded Off-Grid Tiny House With Bath On The Deck |          81 | 2025-09-07
+(10 rows)
+
+                                                                                      QUERY PLAN                                                                                      
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=23475.28..23475.28 rows=2 width=59) (actual time=245.137..245.224 rows=10 loops=1)
+   ->  Sort  (cost=23475.28..23475.28 rows=2 width=59) (actual time=245.135..245.222 rows=10 loops=1)
+         Sort Key: r.num_reviews DESC, l.id
+         Sort Method: top-N heapsort  Memory: 27kB
+         ->  Nested Loop  (cost=21636.59..23475.27 rows=2 width=59) (actual time=240.111..245.106 rows=603 loops=1)
+               Join Filter: (c.id = l.city_id)
+               Rows Removed by Join Filter: 1957
+               ->  Seq Scan on cities c  (cost=0.00..1.15 rows=1 width=4) (actual time=0.025..0.028 rows=1 loops=1)
+                     Filter: ((city_name)::text = 'Melbourne'::text)
+                     Rows Removed by Filter: 11
+               ->  Hash Join  (cost=21636.59..23473.77 rows=28 width=63) (actual time=240.054..244.920 rows=2560 loops=1)
+                     Hash Cond: (l.id = r.listing_id)
+                     ->  Hash Join  (cost=283.51..2120.55 rows=54 width=51) (actual time=3.347..7.503 rows=2985 loops=1)
+                           Hash Cond: (l.host_id = h.id)
+                           ->  Seq Scan on listings_small l  (cost=0.00..1796.00 rows=10800 width=55) (actual time=0.006..1.275 rows=10800 loops=1)
+                           ->  Hash  (cost=283.00..283.00 rows=41 width=4) (actual time=3.331..3.332 rows=2391 loops=1)
+                                 Buckets: 4096 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 117kB
+                                 ->  Seq Scan on hosts_small h  (cost=0.00..283.00 rows=41 width=4) (actual time=0.011..3.068 rows=2391 loops=1)
+                                       Filter: (TRIM(BOTH FROM lower((is_superhost)::text)) = 't'::text)
+                                       Rows Removed by Filter: 5809
+                     ->  Hash  (cost=21282.94..21282.94 rows=5611 width=20) (actual time=236.680..236.765 rows=6219 loops=1)
+                           Buckets: 8192  Batches: 1  Memory Usage: 405kB
+                           ->  Subquery Scan on r  (cost=21170.72..21282.94 rows=5611 width=20) (actual time=234.560..235.909 rows=6219 loops=1)
+                                 ->  Finalize HashAggregate  (cost=21170.72..21226.83 rows=5611 width=20) (actual time=234.559..235.485 rows=6219 loops=1)
+                                       Group Key: reviews_small.listing_id
+                                       Batches: 1  Memory Usage: 721kB
+                                       ->  Gather  (cost=19908.24..21086.55 rows=11222 width=20) (actual time=227.157..229.868 rows=15076 loops=1)
+                                             Workers Planned: 2
+                                             Workers Launched: 2
+                                             ->  Partial HashAggregate  (cost=18908.24..18964.35 rows=5611 width=20) (actual time=128.109..129.180 rows=5025 loops=3)
+                                                   Group Key: reviews_small.listing_id
+                                                   Batches: 1  Memory Usage: 721kB
+                                                   Worker 0:  Batches: 1  Memory Usage: 721kB
+                                                   Worker 1:  Batches: 1  Memory Usage: 721kB
+                                                   ->  Parallel Seq Scan on reviews_small  (cost=0.00..18642.50 rows=35432 width=12) (actual time=60.582..116.704 rows=28124 loops=3)
+                                                         Filter: ((review_date >= '2025-01-01'::date) AND (review_date < '2026-01-01'::date))
+                                                         Rows Removed by Filter: 119210
+ Planning Time: 0.768 ms
+ Execution Time: 245.688 ms
+(39 rows)
+
+                                                                                        QUERY PLAN                                                                                        
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=110784.22..110784.24 rows=8 width=58) (actual time=950.318..950.402 rows=10 loops=1)
+   ->  Sort  (cost=110784.22..110784.24 rows=8 width=58) (actual time=950.316..950.398 rows=10 loops=1)
+         Sort Key: r.num_reviews DESC, l.id
+         Sort Method: top-N heapsort  Memory: 26kB
+         ->  Nested Loop  (cost=101819.89..110784.10 rows=8 width=58) (actual time=842.429..949.170 rows=3260 loops=1)
+               Join Filter: (c.id = l.city_id)
+               Rows Removed by Join Filter: 9880
+               ->  Seq Scan on cities c  (cost=0.00..1.15 rows=1 width=4) (actual time=0.022..0.025 rows=1 loops=1)
+                     Filter: ((city_name)::text = 'Melbourne'::text)
+                     Rows Removed by Filter: 11
+               ->  Hash Join  (cost=101819.89..110781.80 rows=92 width=62) (actual time=841.718..947.774 rows=13140 loops=1)
+                     Hash Cond: (l.id = r.listing_id)
+                     ->  Hash Join  (cost=1145.29..10106.49 rows=270 width=50) (actual time=14.646..111.886 rows=15231 loops=1)
+                           Hash Cond: (l.host_id = h.id)
+                           ->  Seq Scan on listings_medium l  (cost=0.00..8756.00 rows=54000 width=54) (actual time=0.272..76.933 rows=54000 loops=1)
+                           ->  Hash  (cost=1143.18..1143.18 rows=169 width=4) (actual time=14.360..14.361 rows=9409 loops=1)
+                                 Buckets: 16384 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 459kB
+                                 ->  Seq Scan on hosts_medium h  (cost=0.00..1143.18 rows=169 width=4) (actual time=0.019..13.270 rows=9409 loops=1)
+                                       Filter: (TRIM(BOTH FROM lower((is_superhost)::text)) = 't'::text)
+                                       Rows Removed by Filter: 24350
+                     ->  Hash  (cost=100446.04..100446.04 rows=18285 width=20) (actual time=826.999..827.077 rows=31350 loops=1)
+                           Buckets: 32768  Batches: 1  Memory Usage: 1971kB
+                           ->  Subquery Scan on r  (cost=100080.34..100446.04 rows=18285 width=20) (actual time=809.591..820.559 rows=31350 loops=1)
+                                 ->  Finalize HashAggregate  (cost=100080.34..100263.19 rows=18285 width=20) (actual time=809.589..817.949 rows=31350 loops=1)
+                                       Group Key: reviews_medium.listing_id
+                                       Batches: 1  Memory Usage: 4113kB
+                                       ->  Gather  (cost=95966.21..99806.06 rows=36570 width=20) (actual time=763.674..779.935 rows=76054 loops=1)
+                                             Workers Planned: 2
+                                             Workers Launched: 2
+                                             ->  Partial HashAggregate  (cost=94966.21..95149.06 rows=18285 width=20) (actual time=672.633..679.254 rows=25351 loops=3)
+                                                   Group Key: reviews_medium.listing_id
+                                                   Batches: 1  Memory Usage: 2833kB
+                                                   Worker 0:  Batches: 1  Memory Usage: 2833kB
+                                                   Worker 1:  Batches: 1  Memory Usage: 2833kB
+                                                   ->  Parallel Seq Scan on reviews_medium  (cost=0.00..93644.18 rows=176271 width=12) (actual time=162.184..608.249 rows=140530 loops=3)
+                                                         Filter: ((review_date >= '2025-01-01'::date) AND (review_date < '2026-01-01'::date))
+                                                         Rows Removed by Filter: 596137
+ Planning Time: 0.278 ms
+ Execution Time: 951.927 ms
+(39 rows)
+
+                                                                                         QUERY PLAN                                                                                          
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=211484.75..211484.77 rows=10 width=58) (actual time=1295.884..1305.714 rows=10 loops=1)
+   ->  Sort  (cost=211484.75..211528.72 rows=17588 width=58) (actual time=1295.883..1305.712 rows=10 loops=1)
+         Sort Key: (count(r.id)) DESC
+         Sort Method: top-N heapsort  Memory: 26kB
+         ->  Finalize GroupAggregate  (cost=208925.69..211104.68 rows=17588 width=58) (actual time=1277.302..1304.707 rows=6364 loops=1)
+               Group Key: l.id, l.listing_name
+               ->  Gather Merge  (cost=208925.69..210782.24 rows=14656 width=58) (actual time=1277.288..1300.752 rows=17191 loops=1)
+                     Workers Planned: 2
+                     Workers Launched: 2
+                     ->  Partial GroupAggregate  (cost=207925.67..208090.55 rows=7328 width=58) (actual time=1161.200..1172.178 rows=5730 loops=3)
+                           Group Key: l.id, l.listing_name
+                           ->  Sort  (cost=207925.67..207943.99 rows=7328 width=58) (actual time=1161.183..1164.853 rows=32744 loops=3)
+                                 Sort Key: l.id, l.listing_name
+                                 Sort Method: quicksort  Memory: 3409kB
+                                 Worker 0:  Sort Method: quicksort  Memory: 3808kB
+                                 Worker 1:  Sort Method: quicksort  Memory: 3364kB
+                                 ->  Parallel Hash Join  (cost=18964.38..207455.24 rows=7328 width=58) (actual time=565.276..1147.641 rows=32744 loops=3)
+                                       Hash Cond: (r.listing_id = l.id)
+                                       ->  Parallel Seq Scan on reviews_large r  (cost=0.00..187195.33 rows=337330 width=20) (actual time=528.087..1049.957 rows=280110 loops=3)
+                                             Filter: ((review_date >= '2025-01-01'::date) AND (review_date < '2026-01-01'::date))
+                                             Rows Removed by Filter: 1194685
+                                       ->  Parallel Hash  (cost=18952.11..18952.11 rows=982 width=46) (actual time=36.185..36.188 rows=2357 loops=3)
+                                             Buckets: 8192 (originally 4096)  Batches: 1 (originally 1)  Memory Usage: 704kB
+                                             ->  Hash Join  (cost=1797.10..18952.11 rows=982 width=46) (actual time=8.376..52.706 rows=3535 loops=2)
+                                                   Hash Cond: (l.host_id = h.id)
+                                                   ->  Hash Join  (cost=1.16..17132.23 rows=3766 width=50) (actual time=0.899..41.226 rows=12246 loops=2)
+                                                         Hash Cond: (l.city_id = c.id)
+                                                         ->  Parallel Seq Scan on listings_large l  (cost=0.00..16923.93 rows=45193 width=54) (actual time=0.258..31.463 rows=54232 loops=2)
+                                                         ->  Hash  (cost=1.15..1.15 rows=1 width=4) (actual time=0.121..0.121 rows=1 loops=2)
+                                                               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                               ->  Seq Scan on cities c  (cost=0.00..1.15 rows=1 width=4) (actual time=0.110..0.111 rows=1 loops=2)
+                                                                     Filter: ((city_name)::text = 'Melbourne'::text)
+                                                                     Rows Removed by Filter: 11
+                                                   ->  Hash  (cost=1598.26..1598.26 rows=15814 width=4) (actual time=14.715..14.716 rows=15914 loops=1)
+                                                         Buckets: 16384  Batches: 1  Memory Usage: 688kB
+                                                         ->  Seq Scan on hosts h  (cost=0.00..1598.26 rows=15814 width=4) (actual time=0.009..11.006 rows=15914 loops=1)
+                                                               Filter: (is_superhost = 't'::bpchar)
+                                                               Rows Removed by Filter: 44747
+ Planning Time: 1.305 ms
+ Execution Time: 1307.931 ms
+(40 rows)
+
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+                                                                                      QUERY PLAN                                                                                      
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=29381.93..29381.96 rows=10 width=58) (actual time=466.048..476.794 rows=10 loops=1)
+   ->  Sort  (cost=29381.93..29425.93 rows=17599 width=58) (actual time=466.046..476.790 rows=10 loops=1)
+         Sort Key: (count(r.id)) DESC
+         Sort Method: top-N heapsort  Memory: 27kB
+         ->  Finalize HashAggregate  (cost=28825.63..29001.62 rows=17599 width=58) (actual time=463.077..475.747 rows=6364 loops=1)
+               Group Key: l.id, l.listing_name
+               Batches: 1  Memory Usage: 1809kB
+               ->  Gather  (cost=27139.04..28678.97 rows=14666 width=58) (actual time=458.191..470.968 rows=6364 loops=1)
+                     Workers Planned: 2
+                     Workers Launched: 2
+                     ->  Partial HashAggregate  (cost=26139.04..26212.37 rows=7333 width=58) (actual time=361.264..361.829 rows=2121 loops=3)
+                           Group Key: l.id, l.listing_name
+                           Batches: 1  Memory Usage: 721kB
+                           Worker 0:  Batches: 1  Memory Usage: 721kB
+                           Worker 1:  Batches: 1  Memory Usage: 721kB
+                           ->  Nested Loop  (cost=1797.53..26065.71 rows=7333 width=58) (actual time=16.429..346.595 rows=32744 loops=3)
+                                 ->  Hash Join  (cost=1797.10..19062.33 rows=982 width=46) (actual time=16.044..64.858 rows=2357 loops=3)
+                                       Hash Cond: (l.city_id = c.id)
+                                       ->  Hash Join  (cost=1795.94..19007.16 rows=11782 width=50) (actual time=15.600..62.789 rows=10059 loops=3)
+                                             Hash Cond: (l.host_id = h.id)
+                                             ->  Parallel Seq Scan on listings_large l  (cost=0.00..16923.93 rows=45193 width=54) (actual time=0.191..30.760 rows=36155 loops=3)
+                                             ->  Hash  (cost=1598.26..1598.26 rows=15814 width=4) (actual time=15.330..15.331 rows=15914 loops=3)
+                                                   Buckets: 16384  Batches: 1  Memory Usage: 688kB
+                                                   ->  Seq Scan on hosts h  (cost=0.00..1598.26 rows=15814 width=4) (actual time=0.170..12.215 rows=15914 loops=3)
+                                                         Filter: (is_superhost = 't'::bpchar)
+                                                         Rows Removed by Filter: 44747
+                                       ->  Hash  (cost=1.15..1.15 rows=1 width=4) (actual time=0.242..0.243 rows=1 loops=3)
+                                             Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                             ->  Seq Scan on cities c  (cost=0.00..1.15 rows=1 width=4) (actual time=0.230..0.231 rows=1 loops=3)
+                                                   Filter: ((city_name)::text = 'Melbourne'::text)
+                                                   Rows Removed by Filter: 11
+                                 ->  Index Scan using idx_reviews_large_lid_date on reviews_large r  (cost=0.43..6.86 rows=27 width=20) (actual time=0.034..0.117 rows=14 loops=7070)
+                                       Index Cond: ((listing_id = l.id) AND (review_date >= '2025-01-01'::date) AND (review_date < '2026-01-01'::date))
+ Planning Time: 2.444 ms
+ Execution Time: 478.128 ms
+(35 rows)
+
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+ANALYZE
+                     section                     
+-------------------------------------------------
+ Task 2 output - SMALL dataset - without indexes
+(1 row)
+
+ city_name | nhood_name | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne  |          363 |                 1874 |       4.75 | 2025-09-08
+ Sydney    | Sydney     |          227 |                 1222 |       4.71 | 2025-09-11
+(2 rows)
+
+                     section                      
+--------------------------------------------------
+ Task 2 output - MEDIUM dataset - without indexes
+(1 row)
+
+ city_name |   nhood_name   | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+----------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne      |         1913 |                10670 |       4.74 | 2025-09-09
+ Sydney    | Sydney         |         1030 |                 5506 |       4.73 | 2025-09-11
+ Melbourne | Port Phillip   |          515 |                 2542 |       4.81 | 2025-09-02
+ Melbourne | Yarra          |          423 |                 2166 |       4.82 | 2025-09-09
+ Melbourne | Yarra Ranges   |          278 |                 1613 |       4.89 | 2025-08-31
+ Sydney    | Waverley       |          317 |                 1373 |       4.81 | 2025-09-09
+ Brisbane  | South Brisbane |          156 |                 1285 |       4.73 | 2026-01-15
+ Melbourne | Stonnington    |          242 |                 1042 |       4.80 | 2025-09-11
+ Brisbane  | Brisbane City  |          203 |                  875 |       4.78 | 2026-01-13
+ Sydney    | Randwick       |          189 |                  827 |       4.80 | 2025-09-09
+(10 rows)
+
+                     section                     
+-------------------------------------------------
+ Task 2 output - LARGE dataset - without indexes
+(1 row)
+
+ city_name |   nhood_name   | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+----------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne      |         3688 |                20250 |       4.73 | 2025-09-11
+ Sydney    | Sydney         |         2071 |                10878 |       4.73 | 2025-09-11
+ Melbourne | Port Phillip   |         1011 |                 4809 |       4.81 | 2025-09-10
+ Melbourne | Yarra          |          800 |                 3959 |       4.83 | 2025-09-09
+ Melbourne | Yarra Ranges   |          542 |                 3228 |       4.88 | 2025-09-07
+ Sydney    | Waverley       |          654 |                 2668 |       4.80 | 2025-09-11
+ Brisbane  | South Brisbane |          332 |                 2653 |       4.73 | 2026-01-15
+ Melbourne | Stonnington    |          510 |                 2139 |       4.80 | 2025-09-11
+ Brisbane  | Brisbane City  |          435 |                 1999 |       4.78 | 2026-01-13
+ Sydney    | Randwick       |          364 |                 1731 |       4.80 | 2025-09-09
+(10 rows)
+
+                         section                          
+----------------------------------------------------------
+ Task 2 EXPLAIN ANALYZE - SMALL dataset - without indexes
+(1 row)
+
+                                                                                                 QUERY PLAN                                                                                                  
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=23706.74..23706.77 rows=10 width=98) (actual time=2213.496..2213.616 rows=2 loops=1)
+   ->  Sort  (cost=23706.74..23707.72 rows=391 width=98) (actual time=2213.494..2213.614 rows=2 loops=1)
+         Sort Key: (sum(pr.positive_review_count)) DESC, (count(*)) DESC, c.city_name, n.nhood_name
+         Sort Method: quicksort  Memory: 25kB
+         ->  GroupAggregate  (cost=23656.30..23698.29 rows=391 width=98) (actual time=2212.764..2213.585 rows=2 loops=1)
+               Group Key: c.city_name, n.nhood_name
+               Filter: (sum(pr.positive_review_count) >= '650'::numeric)
+               Rows Removed by Filter: 144
+               ->  Sort  (cost=23656.30..23659.23 rows=1172 width=40) (actual time=2212.162..2212.412 rows=2058 loops=1)
+                     Sort Key: c.city_name, n.nhood_name
+                     Sort Method: quicksort  Memory: 221kB
+                     ->  Hash Join  (cost=21486.86..23596.55 rows=1172 width=40) (actual time=2170.647..2208.119 rows=2058 loops=1)
+                           Hash Cond: (l.neighbourhood = n.id)
+                           ->  Hash Join  (cost=21470.46..23564.04 rows=1172 width=31) (actual time=2170.422..2207.077 rows=2058 loops=1)
+                                 Hash Cond: (l.host_id = h.id)
+                                 ->  Nested Loop  (cost=21153.76..23230.89 rows=1262 width=35) (actual time=2167.006..2202.290 rows=2132 loops=1)
+                                       Join Filter: (l.city_id = c.id)
+                                       Rows Removed by Join Filter: 10243
+                                       ->  Hash Join  (cost=21153.76..23002.62 rows=5047 width=30) (actual time=2166.910..2199.293 rows=4125 loops=1)
+                                             Hash Cond: (l.id = pr.listing_id)
+                                             ->  Seq Scan on listings_small l  (cost=0.00..1823.00 rows=9845 width=26) (actual time=0.374..28.663 rows=9845 loops=1)
+                                                   Filter: (amenities @> '{Wifi}'::text[])
+                                                   Rows Removed by Filter: 955
+                                             ->  Hash  (cost=21084.55..21084.55 rows=5537 width=20) (actual time=2166.488..2166.602 rows=4592 loops=1)
+                                                   Buckets: 8192  Batches: 1  Memory Usage: 316kB
+                                                   ->  Subquery Scan on pr  (cost=20973.81..21084.55 rows=5537 width=20) (actual time=2163.736..2165.461 rows=4592 loops=1)
+                                                         ->  Finalize HashAggregate  (cost=20973.81..21029.18 rows=5537 width=20) (actual time=2163.734..2164.986 rows=4592 loops=1)
+                                                               Group Key: reviews_small.listing_id
+                                                               Batches: 1  Memory Usage: 721kB
+                                                               ->  Gather  (cost=19727.99..20890.76 rows=11074 width=20) (actual time=2158.810..2160.864 rows=8824 loops=1)
+                                                                     Workers Planned: 2
+                                                                     Workers Launched: 2
+                                                                     ->  Partial HashAggregate  (cost=18727.99..18783.35 rows=5537 width=20) (actual time=2067.555..2068.334 rows=2941 loops=3)
+                                                                           Group Key: reviews_small.listing_id
+                                                                           Batches: 1  Memory Usage: 465kB
+                                                                           Worker 0:  Batches: 1  Memory Usage: 465kB
+                                                                           Worker 1:  Batches: 1  Memory Usage: 465kB
+                                                                           ->  Parallel Seq Scan on reviews_small  (cost=0.00..18642.50 rows=11398 width=12) (actual time=0.960..2059.143 rows=7720 loops=3)
+                                                                                 Filter: ((comments IS NOT NULL) AND ((comments ~~* '%great place%'::text) OR (comments ~~* '%clean place%'::text)))
+                                                                                 Rows Removed by Filter: 139613
+                                       ->  Materialize  (cost=0.00..1.16 rows=3 width=13) (actual time=0.000..0.000 rows=3 loops=4125)
+                                             ->  Seq Scan on cities c  (cost=0.00..1.15 rows=3 width=13) (actual time=0.067..0.069 rows=3 loops=1)
+                                                   Filter: ((country)::text = 'Australia'::text)
+                                                   Rows Removed by Filter: 9
+                                 ->  Hash  (cost=221.50..221.50 rows=7616 width=4) (actual time=3.404..3.405 rows=7616 loops=1)
+                                       Buckets: 8192  Batches: 1  Memory Usage: 332kB
+                                       ->  Seq Scan on hosts_small h  (cost=0.00..221.50 rows=7616 width=4) (actual time=0.040..2.261 rows=7616 loops=1)
+                                             Filter: (is_verified = 't'::bpchar)
+                                             Rows Removed by Filter: 584
+                           ->  Hash  (cost=9.51..9.51 rows=551 width=17) (actual time=0.218..0.219 rows=551 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 36kB
+                                 ->  Seq Scan on neighbourhoods n  (cost=0.00..9.51 rows=551 width=17) (actual time=0.040..0.115 rows=551 loops=1)
+ Planning Time: 3.239 ms
+ Execution Time: 2214.257 ms
+(54 rows)
+
+CREATE FUNCTION
+CREATE FUNCTION
+DROP TABLE
+CREATE TABLE
+INSERT 0 3
+INSERT 0 3
+INSERT 0 3
+CREATE EXTENSION
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+                   section                    
+----------------------------------------------
+ Task 2 output - SMALL dataset - with indexes
+(1 row)
+
+ city_name | nhood_name | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne  |          363 |                 1874 |       4.75 | 2025-09-08
+ Sydney    | Sydney     |          227 |                 1222 |       4.71 | 2025-09-11
+(2 rows)
+
+                    section                    
+-----------------------------------------------
+ Task 2 output - MEDIUM dataset - with indexes
+(1 row)
+
+ city_name |   nhood_name   | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+----------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne      |         1913 |                10670 |       4.74 | 2025-09-09
+ Sydney    | Sydney         |         1030 |                 5506 |       4.73 | 2025-09-11
+ Melbourne | Port Phillip   |          515 |                 2542 |       4.81 | 2025-09-02
+ Melbourne | Yarra          |          423 |                 2166 |       4.82 | 2025-09-09
+ Melbourne | Yarra Ranges   |          278 |                 1613 |       4.89 | 2025-08-31
+ Sydney    | Waverley       |          317 |                 1373 |       4.81 | 2025-09-09
+ Brisbane  | South Brisbane |          156 |                 1285 |       4.73 | 2026-01-15
+ Melbourne | Stonnington    |          242 |                 1042 |       4.80 | 2025-09-11
+ Brisbane  | Brisbane City  |          203 |                  875 |       4.78 | 2026-01-13
+ Sydney    | Randwick       |          189 |                  827 |       4.80 | 2025-09-09
+(10 rows)
+
+                   section                    
+----------------------------------------------
+ Task 2 output - LARGE dataset - with indexes
+(1 row)
+
+ city_name |   nhood_name   | num_listings | num_positive_reviews | avg_rating | most_recent_review 
+-----------+----------------+--------------+----------------------+------------+--------------------
+ Melbourne | Melbourne      |         3688 |                20250 |       4.73 | 2025-09-11
+ Sydney    | Sydney         |         2071 |                10878 |       4.73 | 2025-09-11
+ Melbourne | Port Phillip   |         1011 |                 4809 |       4.81 | 2025-09-10
+ Melbourne | Yarra          |          800 |                 3959 |       4.83 | 2025-09-09
+ Melbourne | Yarra Ranges   |          542 |                 3228 |       4.88 | 2025-09-07
+ Sydney    | Waverley       |          654 |                 2668 |       4.80 | 2025-09-11
+ Brisbane  | South Brisbane |          332 |                 2653 |       4.73 | 2026-01-15
+ Melbourne | Stonnington    |          510 |                 2139 |       4.80 | 2025-09-11
+ Brisbane  | Brisbane City  |          435 |                 1999 |       4.78 | 2026-01-13
+ Sydney    | Randwick       |          364 |                 1731 |       4.80 | 2025-09-09
+(10 rows)
+
+INSERT 0 3
+INSERT 0 3
+INSERT 0 3
+                    section                    
+-----------------------------------------------
+ Task 2 individual timing runs in milliseconds
+(1 row)
+
+   index_state   | dataset | run_no | execution_ms 
+-----------------+---------+--------+--------------
+ without indexes | small   |      1 |     2002.948
+ without indexes | small   |      2 |     1928.970
+ without indexes | small   |      3 |     1900.034
+ without indexes | medium  |      1 |    12237.306
+ without indexes | medium  |      2 |    11687.920
+ without indexes | medium  |      3 |    12708.533
+ without indexes | large   |      1 |    26505.481
+ without indexes | large   |      2 |    24156.945
+ without indexes | large   |      3 |    24071.340
+ with indexes    | small   |      1 |     1561.368
+ with indexes    | small   |      2 |     1207.888
+ with indexes    | small   |      3 |     1190.227
+ with indexes    | medium  |      1 |    16697.534
+ with indexes    | medium  |      2 |    14735.998
+ with indexes    | medium  |      3 |    15225.753
+ with indexes    | large   |      1 |    22875.007
+ with indexes    | large   |      2 |    24383.098
+ with indexes    | large   |      3 |    26093.752
+(18 rows)
+
+                    section                    
+-----------------------------------------------
+ Task 2 average timing summary in milliseconds
+(1 row)
+
+ dataset | without_indexes_ms | with_indexes_ms | speedup_factor | reduction_percent 
+---------+--------------------+-----------------+----------------+-------------------
+ small   |           1943.984 |        1319.828 |           1.47 |             32.11
+ medium  |          12211.253 |       15553.095 |           0.79 |            -27.37
+ large   |          24911.255 |       24450.619 |           1.02 |              1.85
+(3 rows)
+
+                        section                        
+-------------------------------------------------------
+ Task 2 EXPLAIN ANALYZE - SMALL dataset - with indexes
+(1 row)
+
+                                                                                                         QUERY PLAN                                                                                                         
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=20211.49..20211.51 rows=10 width=98) (actual time=1821.543..1821.554 rows=2 loops=1)
+   ->  Sort  (cost=20211.49..20212.44 rows=382 width=98) (actual time=1821.541..1821.551 rows=2 loops=1)
+         Sort Key: (sum(pr.positive_review_count)) DESC, (count(*)) DESC, c.city_name, n.nhood_name
+         Sort Method: quicksort  Memory: 25kB
+         ->  GroupAggregate  (cost=20162.20..20203.23 rows=382 width=98) (actual time=1821.076..1821.537 rows=2 loops=1)
+               Group Key: c.city_name, n.nhood_name
+               Filter: (sum(pr.positive_review_count) >= '650'::numeric)
+               Rows Removed by Filter: 144
+               ->  Sort  (cost=20162.20..20165.07 rows=1145 width=40) (actual time=1820.644..1820.753 rows=2058 loops=1)
+                     Sort Key: c.city_name, n.nhood_name
+                     Sort Method: quicksort  Memory: 221kB
+                     ->  Hash Join  (cost=18000.22..20104.03 rows=1145 width=40) (actual time=1781.604..1817.118 rows=2058 loops=1)
+                           Hash Cond: (l.neighbourhood = n.id)
+                           ->  Hash Join  (cost=17983.82..20071.89 rows=1145 width=31) (actual time=1781.384..1816.117 rows=2058 loops=1)
+                                 Hash Cond: (l.host_id = h.id)
+                                 ->  Nested Loop  (cost=17667.12..19739.12 rows=1233 width=35) (actual time=1777.709..1811.143 rows=2132 loops=1)
+                                       Join Filter: (l.city_id = c.id)
+                                       Rows Removed by Join Filter: 10243
+                                       ->  Hash Join  (cost=17667.12..19515.97 rows=4933 width=30) (actual time=1777.661..1808.132 rows=4125 loops=1)
+                                             Hash Cond: (l.id = pr.listing_id)
+                                             ->  Seq Scan on listings_small l  (cost=0.00..1823.00 rows=9845 width=26) (actual time=0.375..27.021 rows=9845 loops=1)
+                                                   Filter: (amenities @> '{Wifi}'::text[])
+                                                   Rows Removed by Filter: 955
+                                             ->  Hash  (cost=17599.48..17599.48 rows=5411 width=20) (actual time=1777.265..1777.268 rows=4592 loops=1)
+                                                   Buckets: 8192  Batches: 1  Memory Usage: 316kB
+                                                   ->  Subquery Scan on pr  (cost=17491.26..17599.48 rows=5411 width=20) (actual time=1775.344..1776.630 rows=4592 loops=1)
+                                                         ->  HashAggregate  (cost=17491.26..17545.37 rows=5411 width=20) (actual time=1775.343..1776.296 rows=4592 loops=1)
+                                                               Group Key: reviews_small.listing_id
+                                                               Batches: 1  Memory Usage: 721kB
+                                                               ->  Bitmap Heap Scan on reviews_small  (cost=370.85..17348.99 rows=18970 width=12) (actual time=140.672..1757.972 rows=23161 loops=1)
+                                                                     Recheck Cond: ((comments ~~* '%great place%'::text) OR (comments ~~* '%clean place%'::text))
+                                                                     Rows Removed by Index Recheck: 67272
+                                                                     Heap Blocks: exact=15762
+                                                                     ->  BitmapOr  (cost=370.85..370.85 rows=18973 width=0) (actual time=138.048..138.050 rows=0 loops=1)
+                                                                           ->  Bitmap Index Scan on idx_reviews_small_comments_trgm  (cost=0.00..240.27 rows=18929 width=0) (actual time=94.681..94.682 rows=67459 loops=1)
+                                                                                 Index Cond: (comments ~~* '%great place%'::text)
+                                                                           ->  Bitmap Index Scan on idx_reviews_small_comments_trgm  (cost=0.00..121.10 rows=44 width=0) (actual time=43.365..43.365 rows=42893 loops=1)
+                                                                                 Index Cond: (comments ~~* '%clean place%'::text)
+                                       ->  Materialize  (cost=0.00..1.16 rows=3 width=13) (actual time=0.000..0.000 rows=3 loops=4125)
+                                             ->  Seq Scan on cities c  (cost=0.00..1.15 rows=3 width=13) (actual time=0.032..0.034 rows=3 loops=1)
+                                                   Filter: ((country)::text = 'Australia'::text)
+                                                   Rows Removed by Filter: 9
+                                 ->  Hash  (cost=221.50..221.50 rows=7616 width=4) (actual time=3.664..3.665 rows=7616 loops=1)
+                                       Buckets: 8192  Batches: 1  Memory Usage: 332kB
+                                       ->  Seq Scan on hosts_small h  (cost=0.00..221.50 rows=7616 width=4) (actual time=0.037..2.595 rows=7616 loops=1)
+                                             Filter: (is_verified = 't'::bpchar)
+                                             Rows Removed by Filter: 584
+                           ->  Hash  (cost=9.51..9.51 rows=551 width=17) (actual time=0.214..0.214 rows=551 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 36kB
+                                 ->  Seq Scan on neighbourhoods n  (cost=0.00..9.51 rows=551 width=17) (actual time=0.036..0.120 rows=551 loops=1)
+ Planning Time: 4.388 ms
+ Execution Time: 1821.907 ms
+(52 rows)
+
